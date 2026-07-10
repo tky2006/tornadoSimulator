@@ -1,0 +1,1500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>🌪️ Tornado Simulator</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+:root{
+  --bg:#070410;
+  --ui-bg:rgba(10,5,20,0.92);
+  --ui-border:rgba(160,100,255,0.35);
+  --accent:#c084fc;
+  --accent2:#7c3aed;
+  --text:#e8d5ff;
+  --text-dim:#a78bcf;
+  --font-mono:'Courier New',monospace;
+  --ef0:#90EE90;--ef1:#FFD700;--ef2:#FF8C00;--ef3:#FF4500;--ef4:#DC143C;--ef5:#ff3860;
+  --success:#22c55e;--warn:#ef4444;--info:#eab308;
+}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:var(--font-mono);user-select:none}
+
+/* ─── CANVAS ─── */
+#bgCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:0}
+
+/* ─── OVERLAY SCREENS ─── */
+.screen{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;transition:opacity .35s,transform .35s;background:rgba(4,2,10,.55);backdrop-filter:blur(2px)}
+.screen.hidden{opacity:0;pointer-events:none;transform:scale(.97)}
+
+/* ─── START SCREEN ─── */
+#startScreen{z-index:20;flex-direction:column;gap:0;background:transparent;backdrop-filter:none}
+.start-bg{position:absolute;inset:0;background:radial-gradient(ellipse 80% 60% at 50% 60%,rgba(124,58,237,.18) 0%,transparent 70%)}
+.start-card{position:relative;display:flex;flex-direction:column;align-items:center;gap:18px;padding:44px 40px 36px;background:rgba(8,4,18,.85);border:1px solid rgba(160,100,255,.35);border-radius:20px;box-shadow:0 0 60px rgba(124,58,237,.35),inset 0 1px 0 rgba(255,255,255,.06);max-width:420px;width:90%;animation:cardScaleIn .5s cubic-bezier(.34,1.56,.64,1)}
+.tornado-icon{font-size:72px;line-height:1;animation:spinTornado 3s linear infinite;filter:drop-shadow(0 0 24px rgba(192,132,252,.8))}
+@keyframes spinTornado{from{transform:rotate(0deg) scale(1)}50%{transform:rotate(180deg) scale(1.12)}to{transform:rotate(360deg) scale(1)}}
+.game-title{font-size:clamp(26px,6vw,38px);font-weight:900;letter-spacing:2px;color:#fff;text-shadow:0 0 30px var(--accent),0 0 60px var(--accent2);animation:titleGlow 3s ease-in-out infinite}
+@keyframes titleGlow{0%,100%{text-shadow:0 0 30px var(--accent),0 0 60px var(--accent2)}50%{text-shadow:0 0 50px var(--accent),0 0 90px var(--accent2),0 0 20px rgba(192,132,252,.8)}}
+.game-subtitle{font-size:13px;color:var(--text-dim);letter-spacing:3px;text-transform:uppercase}
+.hs-display{font-size:13px;color:var(--text-dim);background:rgba(124,58,237,.12);border:1px solid rgba(160,100,255,.2);border-radius:8px;padding:6px 18px}
+.btn-row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+.btn{padding:11px 28px;border:none;border-radius:10px;font-family:var(--font-mono);font-size:14px;font-weight:700;cursor:pointer;letter-spacing:1px;transition:transform .12s,box-shadow .12s;position:relative;overflow:hidden}
+.btn::before{content:'';position:absolute;top:50%;left:50%;width:0;height:0;background:rgba(255,255,255,.18);border-radius:50%;transform:translate(-50%,-50%);transition:width .5s,height .5s}
+.btn:hover::before{width:300px;height:300px}
+.btn:active{transform:scale(.95)}
+.btn-primary{background:linear-gradient(135deg,var(--accent2),var(--accent));color:#fff;box-shadow:0 0 20px rgba(124,58,237,.5)}
+.btn-primary:hover{box-shadow:0 0 30px rgba(192,132,252,.7);transform:translateY(-2px)}
+.btn-secondary{background:transparent;color:var(--accent);border:1.5px solid rgba(160,100,255,.5)}
+.btn-secondary:hover{border-color:var(--accent);box-shadow:0 0 14px rgba(192,132,252,.35);transform:translateY(-2px)}
+
+/* ─── INSTRUCTIONS ─── */
+#instructScreen{z-index:30}
+.instruct-panel{background:rgba(8,4,18,.95);border:1px solid var(--ui-border);border-radius:18px;padding:28px;max-width:500px;width:92%;display:flex;flex-direction:column;gap:16px;animation:cardScaleIn .4s cubic-bezier(.34,1.56,.64,1)}
+.instruct-title{font-size:18px;font-weight:900;text-align:center;color:var(--accent);letter-spacing:2px}
+.instruct-page{display:none;flex-direction:column;align-items:center;gap:12px;min-height:200px}
+.instruct-page.active{display:flex;animation:fadeIn .3s ease-out}
+.instruct-svg{border-radius:12px;background:rgba(124,58,237,.08);border:1px solid rgba(160,100,255,.2)}
+.instruct-text{font-size:13px;line-height:1.7;color:var(--text-dim);text-align:center}
+.instruct-text strong{color:var(--text)}
+.page-dots{display:flex;gap:8px;justify-content:center}
+.dot{width:8px;height:8px;border-radius:50%;background:rgba(160,100,255,.25);transition:all .2s;cursor:pointer}
+.dot.active{background:var(--accent);width:22px;border-radius:4px}
+.instruct-nav{display:flex;justify-content:space-between;align-items:center;gap:12px}
+#instrBack[style*="hidden"]{pointer-events:none}
+
+/* ─── GAME SCREEN ─── */
+#gameScreen{z-index:5;flex-direction:column;justify-content:space-between;padding:0;background:transparent;backdrop-filter:none}
+
+/* HUD */
+.hud{display:flex;align-items:center;gap:8px;padding:10px 14px 8px;background:var(--ui-bg);border-bottom:1px solid var(--ui-border);backdrop-filter:blur(12px);flex-wrap:wrap;position:relative;z-index:6}
+.hud-pill{background:rgba(124,58,237,.15);border:1px solid rgba(160,100,255,.25);border-radius:8px;padding:4px 10px;font-size:12px;display:flex;align-items:center;gap:5px;white-space:nowrap}
+.hud-label{color:var(--text-dim);font-size:10px;text-transform:uppercase;letter-spacing:1px}
+.hud-val{color:#fff;font-size:14px;font-weight:900}
+#targetEFBadge{padding:4px 12px;border-radius:8px;font-size:12px;font-weight:900;letter-spacing:1px;transition:all .3s;border:1px solid;box-shadow:0 0 8px;text-transform:uppercase}
+#scoreDisplay{transition:transform .3s}
+.time-wrap{flex:1;min-width:80px;display:flex;flex-direction:column;gap:3px}
+.time-label{font-size:9px;color:var(--text-dim);text-transform:uppercase;letter-spacing:1px}
+.time-bar-track{height:6px;background:rgba(255,255,255,.08);border-radius:3px;overflow:hidden}
+.time-bar{height:100%;border-radius:3px;transition:width .2s linear,background .3s;background:var(--accent)}
+.mute-btn{background:none;border:1px solid rgba(160,100,255,.25);border-radius:7px;color:var(--text-dim);padding:4px 8px;cursor:pointer;font-size:14px;transition:all .2s}
+.mute-btn:hover{border-color:var(--accent);color:var(--accent)}
+
+/* ROUND BADGE */
+#roundBadge{position:fixed;top:60px;left:50%;transform:translateX(-50%);background:rgba(8,4,18,.9);border:1px solid var(--ui-border);border-radius:20px;padding:4px 20px;font-size:12px;color:var(--text-dim);letter-spacing:2px;z-index:7;pointer-events:none}
+
+/* COMBO STREAK */
+#comboDisplay{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none;z-index:50;font-size:clamp(28px,8vw,56px);font-weight:900;letter-spacing:3px;color:#fff;text-shadow:0 0 30px gold,0 0 60px orange;opacity:0;transition:none}
+#comboDisplay.pop{animation:comboPop .7s cubic-bezier(.34,1.56,.64,1) forwards}
+@keyframes comboPop{0%{opacity:0;transform:translate(-50%,-50%) scale(.5) rotate(-5deg)}30%{opacity:1;transform:translate(-50%,-60%) scale(1.2) rotate(2deg)}80%{opacity:1;transform:translate(-50%,-65%) scale(1) rotate(0deg)}100%{opacity:0;transform:translate(-50%,-80%) scale(.9)}}
+
+/* WARNING FLASH */
+#warnFlash{position:fixed;inset:0;z-index:90;pointer-events:none;opacity:0;border:0px solid var(--warn)}
+#warnFlash.pulse{animation:warnPulse .55s ease-in-out infinite}
+@keyframes warnPulse{0%,100%{opacity:0;border-width:0px}50%{opacity:.7;border-width:6px}}
+
+/* LIFE FLASH */
+#lifeFlash{position:fixed;inset:0;z-index:91;pointer-events:none;background:rgba(239,68,68,0);transition:background .1s}
+#lifeFlash.hit{animation:lifeBang .5s ease-out forwards}
+@keyframes lifeBang{0%{background:rgba(239,68,68,.55)}100%{background:rgba(239,68,68,0)}}
+
+/* SUCCESS FLASH */
+#successFlash{position:fixed;inset:0;z-index:91;pointer-events:none;background:rgba(34,197,94,0)}
+#successFlash.hit{animation:successBang .4s ease-out forwards}
+@keyframes successBang{0%{background:rgba(34,197,94,.3)}100%{background:rgba(34,197,94,0)}}
+
+/* CONTROLS PANEL */
+.controls-panel{padding:12px 14px 14px;background:var(--ui-bg);border-top:1px solid var(--ui-border);backdrop-filter:blur(16px);display:flex;flex-direction:column;gap:10px;position:relative;z-index:6}
+.sliders-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px}
+.slider-block{background:rgba(124,58,237,.08);border:1px solid rgba(160,100,255,.2);border-radius:10px;padding:10px 12px;transition:background .2s,border-color .2s,box-shadow .2s;cursor:default}
+.slider-block:hover{background:rgba(124,58,237,.14);border-color:rgba(192,132,252,.4);box-shadow:0 0 10px rgba(192,132,252,.15)}
+.slider-block.matched-slider{border-color:var(--success)!important;box-shadow:0 0 10px rgba(34,197,94,.35)!important;background:rgba(34,197,94,.07)!important}
+.slider-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.slider-name{font-size:11px;color:var(--text-dim);letter-spacing:.5px}
+.slider-val{font-size:14px;font-weight:900;color:#fff;transition:color .2s,text-shadow .2s;font-variant-numeric:tabular-nums}
+.slider-val.active{color:var(--accent);text-shadow:0 0 8px var(--accent)}
+.slider-track{position:relative;height:8px;border-radius:4px;overflow:hidden}
+.slider-gradient{position:absolute;inset:0;border-radius:4px}
+.slider-track input[type=range]{position:relative;width:100%;height:8px;-webkit-appearance:none;appearance:none;background:transparent;cursor:pointer;z-index:1}
+.slider-track input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:#fff;border:2px solid var(--accent2);box-shadow:0 0 6px rgba(124,58,237,.6);transition:transform .15s,box-shadow .15s}
+.slider-track input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.25);box-shadow:0 0 12px rgba(192,132,252,.8)}
+.slider-track input[type=range]:active::-webkit-slider-thumb{transform:scale(1.1)}
+.slider-block.matched-slider input[type=range]::-webkit-slider-thumb{border-color:var(--success);box-shadow:0 0 10px rgba(34,197,94,.8);animation:thumbPulse .6s ease-in-out infinite alternate}
+@keyframes thumbPulse{from{box-shadow:0 0 6px rgba(34,197,94,.6)}to{box-shadow:0 0 16px rgba(34,197,94,1),0 0 24px rgba(34,197,94,.5)}}
+
+.feedback-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.match-label{font-size:11px;color:var(--text-dim);white-space:nowrap}
+.match-bar-wrap{flex:1;min-width:80px;height:12px;background:rgba(255,255,255,.07);border-radius:6px;overflow:hidden;box-shadow:inset 0 1px 2px rgba(0,0,0,.4)}
+.match-bar{height:100%;border-radius:6px;transition:width .2s cubic-bezier(.25,.46,.45,.94),background .3s;background:linear-gradient(90deg,var(--warn),#dc2626);box-shadow:0 0 6px rgba(239,68,68,.5)}
+.match-bar.good{background:linear-gradient(90deg,var(--info),#d97706);box-shadow:0 0 6px rgba(234,179,8,.6)}
+.match-bar.great{background:linear-gradient(90deg,var(--success),#10b981);box-shadow:0 0 8px rgba(34,197,94,.7)}
+.detected-ef{font-size:13px;font-weight:900;padding:3px 10px;border-radius:7px;border:1px solid;transition:all .25s;white-space:nowrap}
+.mismatch-timer{font-size:11px;color:var(--warn);font-weight:700;min-width:32px;text-align:center;animation:warnPulse2 .8s ease-in-out infinite}
+@keyframes warnPulse2{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* ─── TOAST ─── */
+#roundToast{position:fixed;top:56px;left:50%;transform:translateX(-50%);background:rgba(8,4,18,.95);border:1px solid var(--ui-border);border-radius:12px;padding:10px 22px;font-size:14px;font-weight:700;color:#fff;z-index:80;opacity:0;pointer-events:none;white-space:nowrap;box-shadow:0 4px 24px rgba(0,0,0,.5)}
+#roundToast.show{animation:toastSlide .3s ease-out forwards}
+@keyframes toastSlide{from{opacity:0;transform:translateX(-50%) translateY(-10px)}to{opacity:1;transform:translateX(-50%) translateY(0)}}
+
+/* ─── OVERLAYS ─── */
+.overlay{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;background:rgba(4,2,10,.75);backdrop-filter:blur(6px);opacity:0;pointer-events:none;transition:opacity .3s}
+.overlay.show{opacity:1;pointer-events:all}
+.overlay-card{background:rgba(8,4,18,.95);border:1px solid var(--ui-border);border-radius:20px;padding:36px 32px;max-width:400px;width:90%;display:flex;flex-direction:column;align-items:center;gap:16px;box-shadow:0 0 60px rgba(124,58,237,.4),inset 0 1px 0 rgba(255,255,255,.05);animation:cardScaleIn .45s cubic-bezier(.34,1.56,.64,1)}
+.overlay-icon{font-size:64px;animation:iconBounce .6s cubic-bezier(.34,1.56,.64,1)}
+@keyframes iconBounce{0%{transform:scale(0) rotate(-10deg)}60%{transform:scale(1.15) rotate(3deg)}100%{transform:scale(1) rotate(0deg)}}
+.overlay-title{font-size:clamp(22px,5vw,30px);font-weight:900;letter-spacing:2px;text-align:center}
+.overlay-subtitle{font-size:13px;color:var(--text-dim);text-align:center;line-height:1.6}
+.score-big{font-size:clamp(36px,10vw,54px);font-weight:900;color:#fff;text-shadow:0 0 30px var(--accent);animation:scoreEntry .5s ease-out}
+@keyframes scoreEntry{0%{opacity:0;transform:scale(.5)}100%{opacity:1;transform:scale(1)}}
+.stars-row{display:flex;gap:8px;font-size:36px;animation:starBurst .6s cubic-bezier(.34,1.56,.64,1)}
+@keyframes starBurst{0%{transform:scale(.3);opacity:0}100%{transform:scale(1);opacity:1}}
+
+/* ─── ANIMATIONS ─── */
+@keyframes fadeIn{from{opacity:0;transform:scale(.98)}to{opacity:1;transform:scale(1)}}
+@keyframes cardScaleIn{0%{opacity:0;transform:scale(.85)}100%{opacity:1;transform:scale(1)}}
+@keyframes heartShake{0%,100%{transform:scale(1)}25%{transform:scale(1.45)}50%{transform:scale(.85)}75%{transform:scale(1.15)}}
+@keyframes scorePopup{0%,100%{transform:scale(1)}50%{transform:scale(1.3)}}
+@keyframes shake{0%,100%{transform:translateX(0)}10%,30%,50%,70%,90%{transform:translateX(-4px)}20%,40%,60%,80%{transform:translateX(4px)}}
+
+/* Camera shake on game wrapper */
+#gameShakeWrap{width:100%;height:100%;position:fixed;inset:0;z-index:5;pointer-events:none}
+#gameShakeWrap.shake-sm{animation:camShakeSm .3s ease-in-out}
+#gameShakeWrap.shake-lg{animation:camShakeLg .4s ease-in-out}
+@keyframes camShakeSm{0%,100%{transform:translate(0,0)}20%{transform:translate(-4px,2px)}40%{transform:translate(4px,-3px)}60%{transform:translate(-3px,2px)}80%{transform:translate(3px,-1px)}}
+@keyframes camShakeLg{0%,100%{transform:translate(0,0)}15%{transform:translate(-8px,5px) rotate(-.5deg)}30%{transform:translate(8px,-6px) rotate(.5deg)}45%{transform:translate(-6px,4px) rotate(-.3deg)}60%{transform:translate(6px,-3px)}80%{transform:translate(-3px,2px)}}
+
+/* EF5 ALERT */
+#ef5Alert{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none;z-index:60;font-size:clamp(14px,4vw,22px);font-weight:900;letter-spacing:4px;color:var(--ef5);text-shadow:0 0 20px var(--ef5);text-transform:uppercase;opacity:0}
+#ef5Alert.show{animation:ef5Pulse 1.2s ease-in-out forwards}
+@keyframes ef5Pulse{0%{opacity:0;transform:translate(-50%,-50%) scale(.7)}30%{opacity:1;transform:translate(-50%,-50%) scale(1.05)}80%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.1)}}
+
+/* MISCOUNT BAR */
+.mismatch-track{height:4px;background:rgba(239,68,68,.12);border-radius:2px;overflow:hidden;margin-top:2px}
+.mismatch-fill{height:100%;background:linear-gradient(90deg,#ef4444,#dc2626);border-radius:2px;width:0%;transition:width .1s linear;box-shadow:0 0 6px rgba(239,68,68,.6)}
+
+/* RESPONSIVE */
+@media(max-width:480px){
+  .sliders-row{grid-template-columns:1fr 1fr}
+  .feedback-row{gap:6px}
+  .hud{padding:7px 10px 6px;gap:5px}
+  .hud-pill{padding:3px 8px}
+}
+@media(max-width:360px){
+  .sliders-row{grid-template-columns:1fr 1fr}
+}
+
+/* PROGRESS PIPS */
+.round-pips{display:flex;gap:4px;align-items:center}
+.pip{width:7px;height:7px;border-radius:50%;background:rgba(160,100,255,.2);transition:all .3s}
+.pip.done{background:var(--success)}
+.pip.current{background:var(--accent);animation:pipPulse .8s ease-in-out infinite;box-shadow:0 0 6px var(--accent)}
+.pip.fail{background:var(--warn)}
+@keyframes pipPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.35)}}
+</style>
+</head>
+<body>
+
+<canvas id="bgCanvas"></canvas>
+
+<!-- Game shake wrapper -->
+<div id="gameShakeWrap"></div>
+
+<!-- Warning flash border -->
+<div id="warnFlash"></div>
+<!-- Life hit flash -->
+<div id="lifeFlash"></div>
+<!-- Success flash -->
+<div id="successFlash"></div>
+
+<!-- Combo popup -->
+<div id="comboDisplay"></div>
+<!-- EF5 alert -->
+<div id="ef5Alert">⚡ CATASTROPHIC EF5 ⚡</div>
+
+<!-- ══════════ START SCREEN ══════════ -->
+<div id="startScreen" class="screen">
+  <div class="start-bg"></div>
+  <div class="start-card">
+    <div class="tornado-icon">🌪️</div>
+    <div class="game-title">TORNADO SIM</div>
+    <div class="game-subtitle">Environmental Control Challenge</div>
+    <div class="hs-display" id="hsDisplay">🏆 Best: 0 pts</div>
+    <div class="btn-row">
+      <button class="btn btn-primary" onclick="Game.start()">▶ PLAY</button>
+      <button class="btn btn-secondary" onclick="UI.showInstructions()">📖 HOW TO</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ INSTRUCTIONS ══════════ -->
+<div id="instructScreen" class="screen hidden">
+  <div class="instruct-panel">
+    <div class="instruct-title">📖 HOW TO PLAY</div>
+    <div id="instructPages">
+
+      <div class="instruct-page active" data-page="0">
+        <svg class="instruct-svg" width="280" height="150" viewBox="0 0 280 150">
+          <defs>
+            <radialGradient id="skyG" cx="50%" cy="60%"><stop offset="0%" stop-color="#1a0a2e"/><stop offset="100%" stop-color="#050210"/></radialGradient>
+            <linearGradient id="torG" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#7c3aed" stop-opacity=".9"/><stop offset="100%" stop-color="#c084fc" stop-opacity=".4"/></linearGradient>
+          </defs>
+          <rect width="280" height="150" fill="url(#skyG)"/>
+          <!-- animated cloud -->
+          <ellipse cx="80" cy="30" rx="50" ry="18" fill="#2a1a4a"/>
+          <ellipse cx="130" cy="25" rx="70" ry="22" fill="#3a1a5a"/>
+          <ellipse cx="200" cy="32" rx="50" ry="16" fill="#2a1a4a"/>
+          <!-- tornado body -->
+          <path d="M140,40 C155,55 145,75 130,90 C125,100 120,115 125,135 C130,145 150,148 165,135 C175,120 165,100 155,88 C140,72 155,55 140,40Z" fill="url(#torG)" opacity=".85"/>
+          <path d="M140,40 C128,52 135,70 148,83 C158,95 158,112 148,130" fill="none" stroke="rgba(192,132,252,.4)" stroke-width="2"/>
+          <!-- debris -->
+          <circle cx="100" cy="80" r="3" fill="#ef4444" opacity=".8"/>
+          <circle cx="175" cy="95" r="2" fill="#fbbf24" opacity=".8"/>
+          <rect x="115" y="100" width="4" height="4" fill="#60a5fa" opacity=".8" transform="rotate(30 115 100)"/>
+          <text x="140" y="145" text-anchor="middle" fill="rgba(192,132,252,.6)" font-size="10" font-family="monospace">A tornado forms above!</text>
+        </svg>
+        <div class="instruct-text">
+          <strong>Set the right weather conditions</strong> to match the target tornado category (EF0–EF5). Adjust sliders, watch the tornado change, and lock in your answer!
+        </div>
+      </div>
+
+      <div class="instruct-page" data-page="1">
+        <svg class="instruct-svg" width="280" height="150" viewBox="0 0 280 150">
+          <rect width="280" height="150" fill="#07021a"/>
+          <!-- Sliders illustration -->
+          <rect x="20" y="20" width="240" height="110" rx="10" fill="rgba(124,58,237,.08)" stroke="rgba(160,100,255,.25)" stroke-width="1"/>
+          <text x="140" y="38" text-anchor="middle" fill="#c084fc" font-size="11" font-family="monospace" font-weight="bold">WEATHER SLIDERS</text>
+          <!-- Wind slider -->
+          <text x="30" y="58" fill="#a78bcf" font-size="9" font-family="monospace">💨 Wind Speed</text>
+          <text x="250" y="58" text-anchor="end" fill="#fff" font-size="9" font-family="monospace">145 mph</text>
+          <rect x="30" y="63" width="220" height="6" rx="3" fill="rgba(255,255,255,.08)"/>
+          <rect x="30" y="63" width="160" height="6" rx="3" fill="linear-gradient(90deg,#7c3aed,#ef4444)"/>
+          <linearGradient id="wG" x1="0%"><stop offset="0%" stop-color="#22c55e"/><stop offset="100%" stop-color="#ef4444"/></linearGradient>
+          <rect x="30" y="63" width="160" height="6" rx="3" fill="url(#wG)"/>
+          <circle cx="190" cy="66" r="7" fill="white" stroke="#7c3aed" stroke-width="2"/>
+          <!-- Humidity slider -->
+          <text x="30" y="90" fill="#a78bcf" font-size="9" font-family="monospace">💧 Humidity</text>
+          <text x="250" y="90" text-anchor="end" fill="#fff" font-size="9" font-family="monospace">78%</text>
+          <rect x="30" y="95" width="220" height="6" rx="3" fill="rgba(255,255,255,.08)"/>
+          <rect x="30" y="95" width="140" height="6" rx="3" fill="#3b82f6"/>
+          <circle cx="170" cy="98" r="7" fill="white" stroke="#3b82f6" stroke-width="2" stroke-dasharray="none"/>
+          <!-- match bar -->
+          <text x="30" y="122" fill="#a78bcf" font-size="9" font-family="monospace">Match:</text>
+          <rect x="70" y="115" width="150" height="10" rx="5" fill="rgba(255,255,255,.07)"/>
+          <rect x="70" y="115" width="115" height="10" rx="5" fill="#22c55e"/>
+          <text x="228" y="124" fill="#22c55e" font-size="9" font-family="monospace" font-weight="bold">76%</text>
+        </svg>
+        <div class="instruct-text">
+          Use <strong>sliders or keyboard</strong> to adjust conditions.<br/>
+          ↑↓ Wind &nbsp;|&nbsp; ←→ Temp &nbsp;|&nbsp; +/- Humidity &nbsp;|&nbsp; P/Q Pressure<br/>
+          Watch the <strong>Match bar</strong> — get it green, then <strong>Lock In</strong>!
+        </div>
+      </div>
+
+      <div class="instruct-page" data-page="2">
+        <svg class="instruct-svg" width="280" height="150" viewBox="0 0 280 150">
+          <rect width="280" height="150" fill="#07021a"/>
+          <!-- EF scale bars -->
+          <text x="140" y="22" text-anchor="middle" fill="#c084fc" font-size="11" font-family="monospace" font-weight="bold">EF SCALE</text>
+          <rect x="20" y="30" width="50" height="16" rx="3" fill="rgba(144,238,144,.15)" stroke="#90EE90" stroke-width="1"/>
+          <text x="45" y="43" text-anchor="middle" fill="#90EE90" font-size="9" font-family="monospace" font-weight="bold">EF0 65mph</text>
+          <rect x="78" y="30" width="50" height="16" rx="3" fill="rgba(255,215,0,.15)" stroke="#FFD700" stroke-width="1"/>
+          <text x="103" y="43" text-anchor="middle" fill="#FFD700" font-size="9" font-family="monospace" font-weight="bold">EF1 86mph</text>
+          <rect x="136" y="30" width="50" height="16" rx="3" fill="rgba(255,140,0,.15)" stroke="#FF8C00" stroke-width="1"/>
+          <text x="161" y="43" text-anchor="middle" fill="#FF8C00" font-size="9" font-family="monospace" font-weight="bold">EF2 111mph</text>
+          <rect x="194" y="30" width="66" height="16" rx="3" fill="rgba(255,69,0,.15)" stroke="#FF4500" stroke-width="1"/>
+          <text x="227" y="43" text-anchor="middle" fill="#FF4500" font-size="9" font-family="monospace" font-weight="bold">EF3 136mph</text>
+          <rect x="20" y="54" width="66" height="16" rx="3" fill="rgba(220,20,60,.15)" stroke="#DC143C" stroke-width="1"/>
+          <text x="53" y="67" text-anchor="middle" fill="#DC143C" font-size="9" font-family="monospace" font-weight="bold">EF4 166mph</text>
+          <rect x="94" y="54" width="66" height="16" rx="3" fill="rgba(255,56,96,.15)" stroke="#ff3860" stroke-width="1"/>
+          <text x="127" y="67" text-anchor="middle" fill="#ff3860" font-size="9" font-family="monospace" font-weight="bold">EF5 200mph</text>
+          <!-- stars -->
+          <text x="140" y="100" text-anchor="middle" fill="#ffd700" font-size="26">⭐⭐⭐</text>
+          <text x="140" y="120" text-anchor="middle" fill="#a78bcf" font-size="9" font-family="monospace">Accuracy + Speed = More Stars!</text>
+          <!-- lives -->
+          <text x="140" y="140" text-anchor="middle" fill="#ef4444" font-size="16">❤️ ❤️ ❤️</text>
+        </svg>
+        <div class="instruct-text">
+          <strong>3 phases of difficulty:</strong><br/>
+          🟢 <strong>Easy (R1–3):</strong> Wind + Temp only. 8s penalty window.<br/>
+          🟡 <strong>Medium (R4–6):</strong> + Humidity added. 45s timer, 6s window.<br/>
+          🔴 <strong>Hard (R7–10):</strong> All 4 sliders. 28–38s timer, 4–5s window.<br/>
+          All sliders must be calibrated — wind alone won't work!
+        </div>
+      </div>
+
+      <div class="instruct-page" data-page="3">
+        <svg class="instruct-svg" width="280" height="150" viewBox="0 0 280 150">
+          <rect width="280" height="150" fill="#07021a"/>
+          <text x="140" y="22" text-anchor="middle" fill="#c084fc" font-size="11" font-family="monospace" font-weight="bold">TIPS & COMBOS</text>
+          <!-- combo -->
+          <text x="140" y="55" text-anchor="middle" fill="#ffd700" font-size="28" font-family="monospace" font-weight="bold">🔥 STREAK x3!</text>
+          <text x="140" y="78" text-anchor="middle" fill="#a78bcf" font-size="10" font-family="monospace">Land 3 perfect matches in a row</text>
+          <text x="140" y="93" text-anchor="middle" fill="#a78bcf" font-size="10" font-family="monospace">for a bonus streak multiplier!</text>
+          <rect x="30" y="108" width="220" height="30" rx="8" fill="rgba(124,58,237,.15)" stroke="rgba(160,100,255,.3)" stroke-width="1"/>
+          <text x="140" y="128" text-anchor="middle" fill="#e8d5ff" font-size="10" font-family="monospace">🌡 Warm + 💧 Humid + ↓ Pressure</text>
+          <text x="140" y="148" text-anchor="middle" fill="#a78bcf" font-size="9" font-family="monospace">= stronger tornado!</text>
+        </svg>
+        <div class="instruct-text">
+          Chain <strong>perfect matches</strong> for Streak Combos! Warm temperature, high humidity, and low pressure all <em>boost</em> the EF level beyond wind alone. Calibrate wisely!
+        </div>
+      </div>
+
+    </div>
+    <div class="page-dots" id="pageDots">
+      <div class="dot active" onclick="UI.gotoPage(0)"></div>
+      <div class="dot" onclick="UI.gotoPage(1)"></div>
+      <div class="dot" onclick="UI.gotoPage(2)"></div>
+      <div class="dot" onclick="UI.gotoPage(3)"></div>
+    </div>
+    <div class="instruct-nav">
+      <button class="btn btn-secondary" id="instrBack" onclick="UI.instrNav(-1)">◀ Back</button>
+      <button class="btn btn-primary" id="instrNext" onclick="UI.instrNav(1)">Next ▶</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ GAME SCREEN ══════════ -->
+<div id="gameScreen" class="screen hidden">
+  <!-- HUD -->
+  <div class="hud">
+    <div id="targetEFBadge" class="hud-pill">EF?</div>
+    <div class="hud-pill">
+      <span class="hud-label">Score</span>
+      <span class="hud-val" id="scoreDisplay">0</span>
+    </div>
+    <div class="hud-pill">
+      <span id="livesDisplay">❤️❤️❤️</span>
+    </div>
+    <div class="hud-pill">
+      <span id="starsDisplay">☆☆☆</span>
+    </div>
+    <div class="round-pips" id="roundPips"></div>
+    <div class="time-wrap" id="timeWrap" style="display:none">
+      <div class="time-label">⏱ TIME</div>
+      <div class="time-bar-track"><div class="time-bar" id="timeBar" style="width:100%"></div></div>
+    </div>
+    <button class="mute-btn" id="muteBtn" onclick="Audio.toggle()">🔊</button>
+  </div>
+
+  <!-- Round badge -->
+  <div id="roundBadge">ROUND 1 / 10</div>
+
+  <!-- Controls -->
+  <div class="controls-panel">
+    <div class="sliders-row" id="slidersRow">
+      <!-- Wind -->
+      <div class="slider-block" id="blk-wind">
+        <div class="slider-header">
+          <span class="slider-name">💨 Wind Speed</span>
+          <span class="slider-val" id="windVal">100 mph</span>
+        </div>
+        <div class="slider-track">
+          <div class="slider-gradient" style="background:linear-gradient(90deg,#22c55e,#fbbf24,#ef4444)"></div>
+          <input type="range" id="windSlider" min="0" max="220" value="100"/>
+        </div>
+      </div>
+      <!-- Temp -->
+      <div class="slider-block" id="blk-temp">
+        <div class="slider-header">
+          <span class="slider-name">🌡 Temperature</span>
+          <span class="slider-val" id="tempVal">72°F</span>
+        </div>
+        <div class="slider-track">
+          <div class="slider-gradient" style="background:linear-gradient(90deg,#60a5fa,#fbbf24,#ef4444)"></div>
+          <input type="range" id="tempSlider" min="40" max="110" value="72"/>
+        </div>
+      </div>
+      <!-- Humidity -->
+      <div class="slider-block" id="blk-hum">
+        <div class="slider-header">
+          <span class="slider-name">💧 Humidity</span>
+          <span class="slider-val" id="humVal">60%</span>
+        </div>
+        <div class="slider-track">
+          <div class="slider-gradient" style="background:linear-gradient(90deg,#fbbf24,#60a5fa,#1d4ed8)"></div>
+          <input type="range" id="humSlider" min="0" max="100" value="60"/>
+        </div>
+      </div>
+      <!-- Pressure (hard mode) -->
+      <div class="slider-block" id="blk-pres" style="display:none">
+        <div class="slider-header">
+          <span class="slider-name">📊 Pressure</span>
+          <span class="slider-val" id="presVal">1013 hPa</span>
+        </div>
+        <div class="slider-track">
+          <div class="slider-gradient" style="background:linear-gradient(90deg,#7c3aed,#60a5fa,#22c55e)"></div>
+          <input type="range" id="presSlider" min="940" max="1030" value="1013"/>
+        </div>
+      </div>
+    </div>
+
+    <div class="feedback-row">
+      <span class="match-label">Match</span>
+      <div class="match-bar-wrap"><div class="match-bar" id="matchBar" style="width:0%"></div></div>
+      <span class="detected-ef" id="detectedEF" style="color:#a78bcf;border-color:rgba(160,100,255,.3);background:rgba(124,58,237,.1)">EF?</span>
+      <span class="mismatch-timer" id="mismatchTimer" style="display:none">⚠️0s</span>
+      <button class="btn btn-primary" id="btnLockIn" onclick="Game.lockIn()">🔒 LOCK IN</button>
+    </div>
+    <div class="mismatch-track"><div class="mismatch-fill" id="mismatchFill"></div></div>
+  </div>
+</div>
+
+<!-- ══════════ GAME OVER ══════════ -->
+<div class="overlay" id="gameOverOverlay">
+  <div class="overlay-card">
+    <div class="overlay-icon">💀</div>
+    <div class="overlay-title" style="color:var(--warn)">GAME OVER</div>
+    <div class="overlay-subtitle" id="goSubtitle">The tornado won this time...</div>
+    <div class="score-big" id="goScore">0</div>
+    <div class="stars-row" id="goStars">☆☆☆</div>
+    <div class="btn-row">
+      <button class="btn btn-primary" onclick="Game.start()">🔄 TRY AGAIN</button>
+      <button class="btn btn-secondary" onclick="UI.showStart()">🏠 MENU</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ VICTORY ══════════ -->
+<div class="overlay" id="victoryOverlay">
+  <div class="overlay-card">
+    <div class="overlay-icon">🏆</div>
+    <div class="overlay-title" style="color:var(--success)">STORM MASTER!</div>
+    <div class="overlay-subtitle" id="vicSubtitle">You controlled every tornado!</div>
+    <div class="score-big" id="vicScore">0</div>
+    <div class="stars-row" id="vicStars">⭐⭐⭐</div>
+    <div class="btn-row">
+      <button class="btn btn-primary" onclick="Game.start()">🔄 PLAY AGAIN</button>
+      <button class="btn btn-secondary" onclick="UI.showStart()">🏠 MENU</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div id="roundToast"></div>
+
+<script>
+// ══════════════════════════════════════
+//  CONSTANTS
+// ══════════════════════════════════════
+const EF = [
+  {label:'EF0',min:65,max:85,color:'#90EE90'},
+  {label:'EF1',min:86,max:110,color:'#FFD700'},
+  {label:'EF2',min:111,max:135,color:'#FF8C00'},
+  {label:'EF3',min:136,max:165,color:'#FF4500'},
+  {label:'EF4',min:166,max:200,color:'#DC143C'},
+  {label:'EF5',min:201,max:220,color:'#ff3860'},
+];
+
+// Each round: {ef, phase, timer(s, 0=none), mismatchSec, sliders}
+// sliders controls which ones are ACTIVE (and thus required)
+const ROUNDS=[
+  {ef:0,phase:'easy',  timer:0,  mismatch:25, sliders:['wind','temp']},
+  {ef:1,phase:'easy',  timer:0,  mismatch:22, sliders:['wind','temp']},
+  {ef:1,phase:'easy',  timer:0,  mismatch:20, sliders:['wind','temp']},
+  {ef:2,phase:'medium',timer:55, mismatch:17, sliders:['wind','temp','hum']},
+  {ef:2,phase:'medium',timer:50, mismatch:15, sliders:['wind','temp','hum']},
+  {ef:3,phase:'medium',timer:45, mismatch:13, sliders:['wind','temp','hum']},
+  {ef:3,phase:'hard',  timer:42, mismatch:11, sliders:['wind','temp','hum','pres']},
+  {ef:4,phase:'hard',  timer:38, mismatch:9,  sliders:['wind','temp','hum','pres']},
+  {ef:4,phase:'hard',  timer:35, mismatch:7,  sliders:['wind','temp','hum','pres']},
+  {ef:5,phase:'hard',  timer:32, mismatch:5,  sliders:['wind','temp','hum','pres']},
+];
+
+// ══════════════════════════════════════
+//  ENVIRONMENT STATE
+// ══════════════════════════════════════
+const Env={
+  wind:100,temp:72,hum:60,pres:1013,
+  detectedEF:-1,targetEF:2,matchPercent:0,isMatched:false,
+  activeSliders:['wind','temp'], // set per round
+
+  // Classify current conditions into an EF level.
+  // Wind alone covers ~65% of the scale; temp + humidity + pressure
+  // each contribute the remaining weight — so all active sliders matter.
+  classify(){
+    // Normalise each slider 0–1 across its meaningful range
+    const wNorm  = Math.max(0, Math.min(1, (this.wind - 40)  / 180));  // 40–220 mph
+    const tNorm  = Math.max(0, Math.min(1, (this.temp - 40)  / 70));   // 40–110 °F
+    const hNorm  = Math.max(0, Math.min(1, (this.hum  - 0)   / 100)); // 0–100 %
+    const pNorm  = Math.max(0, Math.min(1, (1030 - this.pres)/ 90));   // 940–1030 hPa (inverted)
+
+    const sl = this.activeSliders;
+    let score = 0;
+
+    if(sl.includes('wind') && sl.includes('temp') && !sl.includes('hum') && !sl.includes('pres')){
+      // Phase 1 (easy): wind 65% + temp 35%
+      score = wNorm * 0.65 + tNorm * 0.35;
+    } else if(sl.includes('hum') && !sl.includes('pres')){
+      // Phase 2 (medium): wind 50% + temp 30% + hum 20%
+      score = wNorm * 0.50 + tNorm * 0.30 + hNorm * 0.20;
+    } else {
+      // Phase 3 (hard): wind 40% + temp 25% + hum 20% + pressure 15%
+      score = wNorm * 0.40 + tNorm * 0.25 + hNorm * 0.20 + pNorm * 0.15;
+    }
+
+    // Map 0–1 score to EF 0–5
+    this.detectedEF = Math.max(0, Math.min(5, Math.round(score * 5)));
+  },
+
+  computeMatch(){
+    if(this.detectedEF !== this.targetEF){
+      const diff = Math.abs(this.detectedEF - this.targetEF);
+      this.matchPercent = Math.max(0, 50 - diff * 18);
+      this.isMatched = false;
+      return;
+    }
+    // EF matches — score accuracy based on how centred each slider is
+    // within its ideal zone for this EF level
+    const target = this.targetEF / 5; // 0–1 ideal score
+    const sl = this.activeSliders;
+    const wNorm = Math.max(0, Math.min(1, (this.wind - 40) / 180));
+    const tNorm = Math.max(0, Math.min(1, (this.temp - 40) / 70));
+    const hNorm = Math.max(0, Math.min(1, (this.hum)  / 100));
+    const pNorm = Math.max(0, Math.min(1, (1030 - this.pres) / 90));
+
+    let weightedDelta = 0;
+    if(sl.includes('wind')) weightedDelta += Math.abs(wNorm - target) * (sl.length<=2 ? 0.65 : sl.length===3 ? 0.50 : 0.40);
+    if(sl.includes('temp')) weightedDelta += Math.abs(tNorm - target) * (sl.length<=2 ? 0.35 : sl.length===3 ? 0.30 : 0.25);
+    if(sl.includes('hum'))  weightedDelta += Math.abs(hNorm - target) * (sl.length===3 ? 0.20 : 0.20);
+    if(sl.includes('pres')) weightedDelta += Math.abs(pNorm - target) * 0.15;
+
+    const accuracy = Math.max(0, 1 - weightedDelta * 2);
+    this.matchPercent = 60 + accuracy * 40;
+    this.isMatched = true;
+  }
+};
+
+// ══════════════════════════════════════
+//  AUDIO ENGINE
+// ══════════════════════════════════════
+const Audio={
+  ctx:null,windGain:null,windOsc:null,filter:null,muted:false,
+  init(){
+    try{
+      this.ctx=new(window.AudioContext||window.webkitAudioContext)();
+      this.filter=this.ctx.createBiquadFilter();
+      this.filter.type='bandpass';
+      this.filter.frequency.value=300;
+      this.filter.Q.value=0.8;
+      this.windGain=this.ctx.createGain();
+      this.windGain.gain.value=0;
+      this.windOsc=this.ctx.createOscillator();
+      this.windOsc.type='sawtooth';
+      this.windOsc.frequency.value=80;
+      this.windOsc.connect(this.filter);
+      this.filter.connect(this.windGain);
+      this.windGain.connect(this.ctx.destination);
+      this.windOsc.start();
+    }catch(e){}
+  },
+  resume(){try{if(this.ctx&&this.ctx.state==='suspended')this.ctx.resume();}catch(e){}},
+  updateWind(w){
+    if(!this.ctx||this.muted)return;
+    const t=this.ctx.currentTime;
+    const intensity=w/220;
+    this.windOsc.frequency.setTargetAtTime(60+intensity*180,t,.3);
+    this.windGain.gain.setTargetAtTime(this.muted?0:intensity*.12,t,.3);
+    this.filter.frequency.setTargetAtTime(200+intensity*400,t,.3);
+  },
+  playChime(success){
+    if(!this.ctx||this.muted)return;
+    const notes=success?[523,659,784,1047]:[392,349,311,262];
+    notes.forEach((f,i)=>{
+      const o=this.ctx.createOscillator();
+      const g=this.ctx.createGain();
+      o.type='sine';o.frequency.value=f;
+      o.connect(g);g.connect(this.ctx.destination);
+      const t=this.ctx.currentTime+i*.09;
+      g.gain.setValueAtTime(0,t);
+      g.gain.linearRampToValueAtTime(.18,t+.04);
+      g.gain.exponentialRampToValueAtTime(.001,t+.35);
+      o.start(t);o.stop(t+.38);
+    });
+  },
+  playBoom(){
+    if(!this.ctx||this.muted)return;
+    const buf=this.ctx.createBuffer(1,this.ctx.sampleRate*.4,this.ctx.sampleRate);
+    const d=buf.getChannelData(0);
+    for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,2);
+    const s=this.ctx.createBufferSource();
+    const g=this.ctx.createGain();
+    const f=this.ctx.createBiquadFilter();
+    f.type='lowpass';f.frequency.value=200;
+    s.buffer=buf;s.connect(f);f.connect(g);g.connect(this.ctx.destination);
+    g.gain.setValueAtTime(.4,this.ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(.001,this.ctx.currentTime+.4);
+    s.start();
+  },
+  playCombo(){
+    if(!this.ctx||this.muted)return;
+    [784,1047,1319].forEach((f,i)=>{
+      const o=this.ctx.createOscillator();
+      const g=this.ctx.createGain();
+      o.type='triangle';o.frequency.value=f;
+      o.connect(g);g.connect(this.ctx.destination);
+      const t=this.ctx.currentTime+i*.06;
+      g.gain.setValueAtTime(0,t);
+      g.gain.linearRampToValueAtTime(.25,t+.03);
+      g.gain.exponentialRampToValueAtTime(.001,t+.3);
+      o.start(t);o.stop(t+.33);
+    });
+  },
+  toggle(){
+    this.muted=!this.muted;
+    document.getElementById('muteBtn').textContent=this.muted?'🔇':'🔊';
+    if(this.windGain)this.windGain.gain.setTargetAtTime(this.muted?0:Env.wind/220*.12,this.ctx.currentTime,.2);
+  }
+};
+
+// ══════════════════════════════════════
+//  PARTICLES
+// ══════════════════════════════════════
+const Particles={
+  pool:[],count:500,
+  colors:['#c8a870','#a07850','#d4b896','#8a6040','#e8d5b0','#606060','#888888'],
+  init(){
+    this.pool=[];
+    for(let i=0;i<this.count;i++){
+      // t: position along funnel (0=top,1=tip), angle: orbital angle, orbitR: orbit radius
+      this.pool.push({x:0,y:0,t:0,angle:0,orbitR:0,speed:0,size:1,alpha:0,colorIdx:0,active:false,isDebris:false});
+    }
+  },
+  resetFunnel(cx,topY,tipX,tipY,topW,tipW,intensity){
+    const funnelH=tipY-topY;
+    let spawned=0;
+    this.pool.forEach(p=>{
+      if(p.active)return;
+      if(spawned>6)return;
+      if(Math.random()>intensity*.55)return;
+      spawned++;
+      p.active=true;
+      // spawn at a random height along the funnel
+      p.t=Math.random();
+      const hw=topW*(1-p.t)+tipW*p.t;
+      // lerp tip sway
+      const bx=cx+(tipX-cx)*p.t;
+      p.angle=Math.random()*Math.PI*2;
+      // orbit radius widens toward base, narrows at tip
+      p.orbitR=hw*(.4+Math.random()*.7);
+      p.x=bx+Math.cos(p.angle)*p.orbitR;
+      p.y=topY+p.t*funnelH;
+      // heavier debris near ground, lighter dust near top
+      p.isDebris=p.t>.6&&Math.random()<.5;
+      p.size=p.isDebris?(2+Math.random()*5*intensity):(1+Math.random()*2);
+      p.alpha=.5+Math.random()*.5;
+      p.colorIdx=Math.floor(Math.random()*this.colors.length);
+      p.speed=1.5+intensity*3+Math.random()*2;  // orbital speed
+      // vertical drift: spiral inward and downward
+      p.vy=p.isDebris?(intensity*1.5+Math.random()*2):(intensity*.8+Math.random());
+      p.life=1;  // life multiplier, fades out
+    });
+  },
+  update(cx,topY,tipX,tipY,topW,tipW,intensity){
+    const funnelH=tipY-topY;
+    this.pool.forEach(p=>{
+      if(!p.active)return;
+      // advance orbital angle — fixed rate scaled by particle speed
+      p.angle+=p.speed*.022*(intensity*.7+.3);
+      // move slightly upward along funnel (suction), then drift down
+      p.t+=p.isDebris?0.002:0.003;
+      // orbit radius shrinks as particle spirals inward
+      const hw=topW*(1-p.t)+tipW*p.t;
+      const bx=cx+(tipX-cx)*p.t;
+      p.orbitR=Math.max(tipW*.5, p.orbitR*.994);
+      const targetR=hw*.5;
+      p.orbitR+=(targetR-p.orbitR)*.008;
+      p.x=bx+Math.cos(p.angle)*Math.min(p.orbitR, hw*.95);
+      p.y=topY+p.t*funnelH;
+      p.life-=.008;
+      p.alpha=p.life*(p.isDebris?.9:.6);
+      if(p.life<=0||p.t>=1||p.t<0){p.active=false;}
+    });
+  }
+};
+
+// ══════════════════════════════════════
+//  CANVAS RENDERER
+// ══════════════════════════════════════
+const Renderer={
+  canvas:null,ctx:null,w:0,h:0,frame:0,
+  tornadoSpin:0,cloudOff:0,lightningTimer:0,lastEF:-1,
+  init(){
+    this.canvas=document.getElementById('bgCanvas');
+    this.ctx=this.canvas.getContext('2d');
+    this.resize();
+    window.addEventListener('resize',()=>this.resize());
+    Particles.init();
+    this.loop();
+  },
+  resize(){
+    this.w=this.canvas.width=window.innerWidth;
+    this.h=this.canvas.height=window.innerHeight;
+  },
+  loop(){
+    requestAnimationFrame(()=>this.loop());
+    this.frame++;
+    this.render();
+  },
+  render(){
+    const{ctx,w,h,frame}=this;
+    const ef=Env.detectedEF<0?0:Env.detectedEF;
+    const intensity=(Env.wind/220);
+    const efColor=EF[Math.max(0,Math.min(5,ef))]?.color||'#90EE90';
+
+    // Sky — stormy gradient, greenish-grey for higher EF (classic tornado sky)
+    const skyGrad=ctx.createLinearGradient(0,0,0,h*.78);
+    const r=Math.floor(18+ef*6+intensity*14);
+    const g=Math.floor(22+ef*5+intensity*8);
+    const b=Math.floor(30+ef*3);
+    skyGrad.addColorStop(0,   `rgba(${r+8},${g+10},${b+10},1)`);
+    skyGrad.addColorStop(.45, `rgba(${r+4},${g+4},${b},1)`);
+    skyGrad.addColorStop(.8,  `rgba(${r},${g},${b-4},1)`);
+    skyGrad.addColorStop(1,   `rgba(${r+10},${g+8},${b-8},.95)`);
+    ctx.fillStyle=skyGrad;ctx.fillRect(0,0,w,h*.78);
+
+    // Ground — flat terrain, brown/green prairie
+    const groundH=h*.22;
+    const groundY=h*.78;
+    const groundGrad=ctx.createLinearGradient(0,groundY,0,h);
+    groundGrad.addColorStop(0,  `rgba(${30+intensity*15},${38-intensity*10},${12},1)`);
+    groundGrad.addColorStop(.5, `rgba(22,28,8,1)`);
+    groundGrad.addColorStop(1,  `rgba(10,14,4,1)`);
+    ctx.fillStyle=groundGrad;ctx.fillRect(0,groundY,w,groundH);
+
+    // Horizon line glow where funnel contacts ground
+    const sway2=Math.sin(frame*.018)*18*intensity;
+    const tipXg=w*.5+sway2;
+    const hGlow=ctx.createRadialGradient(tipXg,groundY,0,tipXg,groundY,80+intensity*140);
+    hGlow.addColorStop(0,`rgba(180,140,80,${intensity*.45})`);
+    hGlow.addColorStop(.4,`rgba(120,90,40,${intensity*.2})`);
+    hGlow.addColorStop(1,'transparent');
+    ctx.fillStyle=hGlow;
+    ctx.fillRect(0,groundY-30,w,60);
+
+    // Clouds
+    this.cloudOff+=.3+intensity*.8;
+    this.drawClouds(intensity,efColor);
+
+    // Rain
+    if(Env.hum>50)this.drawRain(Env.hum,intensity);
+
+    // Tornado
+    if(Env.wind>30){
+      const cx=w*.5, cy=h*.20;
+      this.tornadoSpin+=.015+intensity*.07;
+      const funnelH=h*(.52+intensity*.18);
+      const topW=55+intensity*110;
+      const tipW=2+intensity*10;
+      const sway=Math.sin(this.frame*.018)*18*intensity;
+      const tipX=cx+sway;
+      const tipY=Math.min(cy+funnelH, groundY-2); // clamp to ground
+      this.drawTornado(cx,cy,tipX,tipY,topW,tipW,intensity,efColor);
+      Particles.update(cx,cy,tipX,tipY,topW,tipW,intensity);
+      this.drawParticles();
+    }
+
+    // Lightning
+    if(Env.wind>80&&Env.hum>55){
+      this.lightningTimer--;
+      const lChance=intensity*(Env.hum/100)*.12;
+      if(this.lightningTimer<=0&&Math.random()<lChance){
+        this.drawLightning(w,h,intensity);
+        this.lightningTimer=20+Math.random()*60;
+      }
+    }
+  },
+  drawClouds(intensity,color){
+    const{ctx,w,h,cloudOff,frame}=this;
+    const cx2=w*.5;
+    // ── Background overcast layer ──
+    const overcast=ctx.createLinearGradient(0,0,0,h*.32);
+    overcast.addColorStop(0,`rgba(12,14,10,${.7+intensity*.25})`);
+    overcast.addColorStop(1,'rgba(18,20,12,0)');
+    ctx.fillStyle=overcast;ctx.fillRect(0,0,w,h*.32);
+
+    // ── Slow-drifting high clouds (background) ──
+    const driftOff=cloudOff*.15;
+    [[.15,.07,w*.22,h*.055],[.5,.05,w*.18,h*.045],[.82,.08,w*.2,h*.05],[.35,.12,w*.16,h*.04]].forEach(([xf,yf,rx,ry],i)=>{
+      const x=((w*xf+driftOff*(1+i*.2))%w);
+      const y=h*yf;
+      ctx.save();ctx.globalAlpha=.35+intensity*.15;
+      const cg=ctx.createRadialGradient(x,y,0,x,y,rx);
+      cg.addColorStop(0,`rgba(30,35,20,0.9)`);
+      cg.addColorStop(.6,`rgba(20,24,14,0.4)`);
+      cg.addColorStop(1,'transparent');
+      ctx.fillStyle=cg;
+      ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fill();
+      ctx.restore();
+    });
+
+    // ── Wall cloud (rotating base directly above funnel) ──
+    // This is the large, dark, lowered cloud base — key visual for tornadic storms
+    const wallY   = h*.155;
+    const wallW   = w*.36 + intensity*w*.12;
+    const wallH   = h*.095 + intensity*h*.04;
+    const wallSpin= frame*.006;
+    // Dark rolling base
+    ctx.save();ctx.globalAlpha=.82+intensity*.15;
+    const wallGrad=ctx.createRadialGradient(cx2,wallY,wallW*.05,cx2,wallY+wallH*.5,wallW*1.1);
+    wallGrad.addColorStop(0,  `rgba(10,12,8,0.98)`);
+    wallGrad.addColorStop(.35,`rgba(14,16,10,0.92)`);
+    wallGrad.addColorStop(.7, `rgba(18,20,12,0.65)`);
+    wallGrad.addColorStop(1,  'transparent');
+    ctx.fillStyle=wallGrad;
+    ctx.beginPath();ctx.ellipse(cx2,wallY,wallW,wallH,0,0,Math.PI*2);ctx.fill();
+    ctx.restore();
+
+    // Rotating lowering (scalloped bottom of wall cloud)
+    const scallops=8;
+    ctx.save();ctx.globalAlpha=.6+intensity*.3;
+    ctx.fillStyle=`rgba(8,10,6,0.88)`;
+    ctx.beginPath();
+    ctx.moveTo(cx2-wallW*.85,wallY);
+    for(let s=0;s<=scallops;s++){
+      const sx=cx2-wallW*.85+s*(wallW*1.7/scallops);
+      const dropAmt=(Math.sin(s*Math.PI/scallops*2+wallSpin+Math.PI)*.5+.5)*wallH*.55+wallH*.25;
+      if(s===0)ctx.lineTo(sx,wallY+dropAmt);
+      else ctx.quadraticCurveTo(sx-wallW*1.7/scallops*.5,wallY+dropAmt*1.1,sx,wallY+dropAmt);
+    }
+    ctx.lineTo(cx2+wallW*.85,wallY);
+    ctx.closePath();ctx.fill();
+    ctx.restore();
+
+    // ── Anvil / upper cloud spreading outward ──
+    const anvilY=h*.04;
+    [[-.42,.28],[-.7,.2],[.42,.28],[.7,.2],[0,.35]].forEach(([xOff,xFrac])=>{
+      const ax=cx2+xOff*w;const aw=w*xFrac;const ah=h*.05;
+      ctx.save();ctx.globalAlpha=.3+intensity*.1;
+      const ag=ctx.createRadialGradient(ax,anvilY,0,ax,anvilY,aw);
+      ag.addColorStop(0,'rgba(22,26,16,0.8)');ag.addColorStop(1,'transparent');
+      ctx.fillStyle=ag;
+      ctx.beginPath();ctx.ellipse(ax,anvilY,aw,ah,0,0,Math.PI*2);ctx.fill();
+      ctx.restore();
+    });
+  },
+  drawRain(hum,intensity){
+    const{ctx,w,h}=this;
+    const drops=Math.floor((hum-50)/50*80*intensity);
+    ctx.save();ctx.strokeStyle=`rgba(120,160,220,${.15+intensity*.25})`;ctx.lineWidth=.8;
+    for(let i=0;i<drops;i++){
+      const x=(Math.random()*w*1.2)-w*.1;
+      const y=Math.random()*h;
+      const len=10+Math.random()*15*intensity;
+      ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+len*.3,y+len);ctx.stroke();
+    }
+    ctx.restore();
+  },
+  // Receives pre-computed geometry from render() so no duplicate calculations
+  drawTornado(cx,topY,tipX,tipY,topW,tipW,intensity,color){
+    const{ctx,frame,tornadoSpin}=this;
+    const funnelH = tipY - topY;
+    const sway    = tipX - cx; // already computed upstream
+
+    // Helper: build the funnel outline path (reused for fill + clip)
+    const funnelPath=()=>{
+      ctx.beginPath();
+      ctx.moveTo(cx - topW, topY);
+      ctx.bezierCurveTo(
+        cx - topW*.7,  topY + funnelH*.4,
+        tipX - tipW*3, topY + funnelH*.75,
+        tipX - tipW,   tipY
+      );
+      ctx.bezierCurveTo(
+        tipX + tipW*3, topY + funnelH*.75,
+        cx + topW*.7,  topY + funnelH*.4,
+        cx + topW,     topY
+      );
+      ctx.closePath();
+    };
+
+    ctx.save();
+
+    // ── 1. Outer glow / suction zone ──
+    const glowR = topW * 2.0;
+    const glowY = topY + funnelH * .5;
+    const glow  = ctx.createRadialGradient(cx, glowY, topW*.05, cx, glowY, glowR);
+    glow.addColorStop(0, color + '22');
+    glow.addColorStop(1, 'transparent');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.ellipse(cx, glowY, glowR, funnelH * .58, 0, 0, Math.PI*2);
+    ctx.fill();
+
+    // ── 2. Dark funnel silhouette ──
+    funnelPath();
+    const funnelGrad = ctx.createLinearGradient(0, topY, 0, tipY);
+    funnelGrad.addColorStop(0,   `rgba(14,8,32,${.5 + intensity*.3})`);
+    funnelGrad.addColorStop(.4,  `rgba(20,10,42,${.65 + intensity*.2})`);
+    funnelGrad.addColorStop(.85, `rgba(10,5,22,${.78 + intensity*.15})`);
+    funnelGrad.addColorStop(1,   'rgba(5,3,12,0.95)');
+    ctx.fillStyle = funnelGrad;
+    ctx.fill();
+
+    // ── 3. Spiral rotation bands — clipped to funnel silhouette ──
+    ctx.save();
+    funnelPath();
+    ctx.clip(); // bands will never bleed outside the funnel shape
+    const bands = 6 + Math.floor(intensity * 5);
+    for(let b = 0; b < bands; b++){
+      const t      = (b / bands + (tornadoSpin * .011)) % 1;
+      const bandY  = topY + t * funnelH;
+      const hw     = topW * (1 - t) + tipW * t;        // funnel width at this height
+      const bx     = cx + sway * t;                     // axis follows the sway
+      const phase  = tornadoSpin * 1.8 + b * 1.2;
+      const offset = Math.sin(phase) * hw * .55;
+      const alpha  = (.07 + intensity*.17) * Math.sin(t * Math.PI); // fade at top & tip
+      if(alpha <= 0.005) continue;
+      const bw = hw * (.3 + intensity*.22);
+      const bGrad = ctx.createLinearGradient(bx+offset-bw, bandY, bx+offset+bw, bandY);
+      const a1 = Math.floor(Math.min(1, alpha*255)).toString(16).padStart(2,'0');
+      const a2 = Math.floor(Math.min(1, alpha*.55*255)).toString(16).padStart(2,'0');
+      bGrad.addColorStop(0,   'transparent');
+      bGrad.addColorStop(.25, color + a2);
+      bGrad.addColorStop(.5,  color + a1);
+      bGrad.addColorStop(.75, color + a2);
+      bGrad.addColorStop(1,   'transparent');
+      ctx.fillStyle = bGrad;
+      ctx.fillRect(bx+offset-bw, bandY, bw*2, funnelH/bands * 1.8);
+    }
+    ctx.restore(); // ends clip
+
+    // ── 4. Bright inner core (narrow column down the centre) ──
+    const coreW = tipW * .9 + intensity * 5;
+    ctx.save();
+    funnelPath();
+    ctx.clip();
+    const coreGrad = ctx.createLinearGradient(0, topY, 0, tipY);
+    const ci1 = Math.floor(intensity*.32*255).toString(16).padStart(2,'0');
+    const ci2 = Math.floor(intensity*.48*255).toString(16).padStart(2,'0');
+    coreGrad.addColorStop(0,   color + '00');
+    coreGrad.addColorStop(.25, color + ci1);
+    coreGrad.addColorStop(.6,  color + ci2);
+    coreGrad.addColorStop(1,   color + '00');
+    ctx.fillStyle = coreGrad;
+    ctx.beginPath();
+    ctx.moveTo(cx, topY);
+    ctx.bezierCurveTo(cx-coreW, topY+funnelH*.35, tipX-coreW, topY+funnelH*.8, tipX, tipY);
+    ctx.bezierCurveTo(tipX+coreW, topY+funnelH*.8, cx+coreW, topY+funnelH*.35, cx, topY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // ── 5. Dust / suction skirt where tip meets ground ──
+    if(intensity > .18){
+      const skirtR = tipW*2.5 + intensity*60;
+      const skirtY = tipY + 2;
+      const skirt  = ctx.createRadialGradient(tipX, skirtY, tipW*.4, tipX, skirtY, skirtR);
+      skirt.addColorStop(0,   `rgba(160,115,65,${intensity*.6})`);
+      skirt.addColorStop(.3,  `rgba(110,78,38,${intensity*.35})`);
+      skirt.addColorStop(.65, `rgba(65,44,18,${intensity*.15})`);
+      skirt.addColorStop(1,   'transparent');
+      ctx.fillStyle = skirt;
+      ctx.beginPath();
+      ctx.ellipse(tipX, skirtY, skirtR, skirtR*.22, 0, 0, Math.PI*2);
+      ctx.fill();
+    }
+
+    // ── 6. Edge highlight strokes (3D sheen on the funnel sides) ──
+    ctx.save();
+    ctx.globalAlpha = .22 + intensity*.2;
+    ctx.strokeStyle = color;
+    ctx.lineWidth   = 1.5;
+    ctx.shadowColor = color;
+    ctx.shadowBlur  = 6;
+    ctx.beginPath();
+    ctx.moveTo(cx - topW, topY);
+    ctx.bezierCurveTo(cx-topW*.7, topY+funnelH*.4, tipX-tipW*3, topY+funnelH*.75, tipX-tipW, tipY);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx + topW, topY);
+    ctx.bezierCurveTo(cx+topW*.7, topY+funnelH*.4, tipX+tipW*3, topY+funnelH*.75, tipX+tipW, tipY);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.restore();
+
+    // ── 7. Spawn orbiting debris every other frame ──
+    if(frame % 2 === 0) Particles.resetFunnel(cx, topY, tipX, tipY, topW, tipW, intensity);
+  },
+  drawParticles(){
+    const{ctx}=this;
+    ctx.save();
+    Particles.pool.forEach(p=>{
+      if(!p.active)return;
+      ctx.globalAlpha=Math.max(0,p.alpha);
+      ctx.fillStyle=Particles.colors[p.colorIdx]||'#aaa';
+      if(p.isDebris){
+        // small tumbling rectangle for debris/dirt chunks
+        ctx.save();
+        ctx.translate(p.x,p.y);
+        ctx.rotate(p.angle*2);
+        ctx.fillRect(-p.size*.5,-p.size*.5,p.size,p.size*.6);
+        ctx.restore();
+      } else {
+        // soft dot for dust
+        ctx.beginPath();
+        ctx.arc(p.x,p.y,p.size*.6,0,Math.PI*2);
+        ctx.fill();
+      }
+    });
+    ctx.restore();
+  },
+  drawLightning(w,h,intensity){
+    const{ctx}=this;
+    const sx=w*.3+Math.random()*w*.4;
+    const sy=0;
+    const ex=sx+(Math.random()-.5)*w*.3;
+    const ey=h*.3+Math.random()*h*.4;
+    ctx.save();
+    ctx.strokeStyle=`rgba(255,220,100,${.7+intensity*.3})`;
+    ctx.lineWidth=1.5+intensity*2;
+    ctx.shadowColor='rgba(255,220,50,.9)';ctx.shadowBlur=15;
+    ctx.beginPath();ctx.moveTo(sx,sy);
+    let px=sx,py=sy;
+    const steps=8;
+    for(let i=0;i<steps;i++){
+      const nx=px+(ex-sx)/steps+(Math.random()-.5)*60;
+      const ny=py+(ey-sy)/steps;
+      ctx.lineTo(nx,ny);px=nx;py=ny;
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+};
+
+// ══════════════════════════════════════
+//  UI MANAGER
+// ══════════════════════════════════════
+const UI={
+  instrPage:0,
+  showStart(){
+    this.hideOverlay('gameOverOverlay');
+    this.hideOverlay('victoryOverlay');
+    this.show('startScreen');this.hide('gameScreen');this.hide('instructScreen');
+    document.getElementById('hsDisplay').textContent=`🏆 Best: ${localStorage.getItem('tornadoHS')||0} pts`;
+  },
+  showGame(){this.show('gameScreen');this.hide('startScreen');this.hide('instructScreen');},
+  showInstructions(){
+    this.show('instructScreen');this.hide('startScreen');
+    this.instrPage=0;this.renderPage();
+  },
+  renderPage(){
+    document.querySelectorAll('.instruct-page').forEach((p,i)=>{
+      p.classList.toggle('active',i===this.instrPage);
+    });
+    document.querySelectorAll('.dot').forEach((d,i)=>{
+      d.classList.toggle('active',i===this.instrPage);
+    });
+    // Back button: hidden on page 0; shift nav to centre when hidden
+    const back=document.getElementById('instrBack');
+    const nav=document.querySelector('.instruct-nav');
+    const isFirst=this.instrPage===0;
+    back.style.visibility=isFirst?'hidden':'visible';
+    back.disabled=isFirst;
+    nav.style.justifyContent=isFirst?'center':'space-between';
+    // Next button: last page goes back to menu
+    const next=document.getElementById('instrNext');
+    if(this.instrPage===3){
+      next.textContent='🏠 Main Menu';
+      next.onclick=()=>{this.hide('instructScreen');this.showStart();};
+    }else{
+      next.textContent='Next ▶';
+      next.onclick=()=>this.instrNav(1);
+    }
+  },
+  gotoPage(n){this.instrPage=n;this.renderPage();},
+  instrNav(d){
+    this.instrPage=Math.max(0,Math.min(3,this.instrPage+d));
+    this.renderPage();
+  },
+  show(id){document.getElementById(id).classList.remove('hidden');},
+  hide(id){document.getElementById(id).classList.add('hidden');},
+  showOverlay(id){document.getElementById(id).classList.add('show');},
+  hideOverlay(id){document.getElementById(id).classList.remove('show');},
+  toast(msg,dur=1800,color=''){
+    const el=document.getElementById('roundToast');
+    el.textContent=msg;el.style.color=color||'';
+    el.classList.remove('show');void el.offsetWidth;el.classList.add('show');
+    clearTimeout(el._t);
+    el._t=setTimeout(()=>el.classList.remove('show'),dur);
+  },
+  camShake(big=false){
+    const el=document.getElementById('gameShakeWrap');
+    el.classList.remove('shake-sm','shake-lg');void el.offsetWidth;
+    el.classList.add(big?'shake-lg':'shake-sm');
+    setTimeout(()=>el.classList.remove('shake-sm','shake-lg'),500);
+  },
+  lifeHit(){
+    const el=document.getElementById('lifeFlash');
+    el.classList.remove('hit');void el.offsetWidth;el.classList.add('hit');
+    this.camShake(true);
+    Audio.playBoom();
+  },
+  successPop(){
+    const el=document.getElementById('successFlash');
+    el.classList.remove('hit');void el.offsetWidth;el.classList.add('hit');
+  },
+  showCombo(streak){
+    const el=document.getElementById('comboDisplay');
+    el.textContent=`🔥 STREAK x${streak}!`;
+    el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop');
+    Audio.playCombo();
+  },
+  showEF5Alert(){
+    const el=document.getElementById('ef5Alert');
+    el.classList.remove('show');void el.offsetWidth;el.classList.add('show');
+    this.camShake(true);
+  },
+  buildPips(total){
+    const c=document.getElementById('roundPips');c.innerHTML='';
+    for(let i=0;i<total;i++){const d=document.createElement('div');d.className='pip';d.id=`pip${i}`;c.appendChild(d);}
+  },
+  updatePip(i,state){
+    const p=document.getElementById(`pip${i}`);
+    if(p){p.className='pip '+state;}
+  }
+};
+
+// ══════════════════════════════════════
+//  GAME MANAGER
+// ══════════════════════════════════════
+const Game={
+  round:0,score:0,lives:3,active:false,
+  mismatchSec:0,mismatchInterval:null,mismatchLimit:8,
+  hardMode:false,hardTimeLeft:0,hardInterval:null,
+  roundLocked:false,totalRounds:10,streak:0,
+  roundResults:[],
+
+  start(){
+    UI.hideOverlay('gameOverOverlay');UI.hideOverlay('victoryOverlay');
+    this.round=1;this.score=0;this.lives=3;this.active=true;
+    this.streak=0;this.roundResults=[];
+    Audio.resume();Audio.init&&!Audio.ctx&&Audio.init();
+    UI.showGame();
+    UI.buildPips(this.totalRounds);
+    this.loadRound();
+  },
+
+  loadRound(){
+    this.roundLocked=false;
+    const cfg=ROUNDS[this.round-1];
+    Env.targetEF=cfg.ef;
+    Env.activeSliders=cfg.sliders;
+    this.hardMode=cfg.phase==='hard';
+    this.hardTimeLeft=cfg.timer;
+    this.mismatchLimit=cfg.mismatch;
+
+    // ── Randomise starting positions AWAY from the correct answer ──
+    // Target score (0–1) for this EF level
+    const tgt = cfg.ef / 5;
+    // For each slider, pick a value in the WRONG zone (opposite side of range)
+    const wrongSide = v => v > 0.5 ? Math.random()*0.38 : 0.62+Math.random()*0.38;
+    const unNormWind = n => Math.round(40 + n * 180);
+    const unNormTemp = n => Math.round(40 + n * 70);
+    const unNormHum  = n => Math.round(n * 100);
+    const unNormPres = n => Math.round(1030 - n * 90);
+
+    Env.wind = unNormWind(wrongSide(tgt));
+    Env.temp = unNormTemp(wrongSide(tgt));
+    Env.hum  = unNormHum(wrongSide(tgt));
+    Env.pres = unNormPres(wrongSide(tgt));
+
+    // Clamp to slider ranges
+    Env.wind = Math.max(0,  Math.min(220, Env.wind));
+    Env.temp = Math.max(40, Math.min(110, Env.temp));
+    Env.hum  = Math.max(0,  Math.min(100, Env.hum));
+    Env.pres = Math.max(940,Math.min(1030,Env.pres));
+
+    document.getElementById('windSlider').value=Env.wind;
+    document.getElementById('tempSlider').value=Env.temp;
+    document.getElementById('humSlider').value=Env.hum;
+    document.getElementById('presSlider').value=Env.pres;
+
+    // ── Show/hide sliders based on active set ──
+    const allSliders=['wind','temp','hum','pres'];
+    allSliders.forEach(k=>{
+      document.getElementById(`blk-${k}`).style.display=cfg.sliders.includes(k)?'':'none';
+    });
+
+    // ── Phase label toast ──
+    const phaseLabel=cfg.phase==='easy'?'🟢 EASY':cfg.phase==='medium'?'🟡 MEDIUM':'🔴 HARD';
+
+    // HUD
+    document.getElementById('roundBadge').textContent=`ROUND ${this.round} / ${this.totalRounds} — ${phaseLabel}`;
+    UI.updatePip(this.round-1,'current');
+    this.updateHUD();
+    this.onConditionChange();
+    this.startMismatchTimer();
+
+    if(cfg.timer>0){
+      document.getElementById('timeWrap').style.display='';
+      this.startHardTimer();
+    } else {
+      document.getElementById('timeWrap').style.display='none';
+    }
+
+    document.getElementById('mismatchTimer').style.display='';
+
+    // EF5 drama
+    if(cfg.ef===5) setTimeout(()=>UI.showEF5Alert(),400);
+
+    UI.toast(`Round ${this.round} — Target: ${EF[cfg.ef].label} ${phaseLabel}`,2000,EF[cfg.ef].color);
+  },
+
+  startMismatchTimer(){
+    clearInterval(this.mismatchInterval);
+    this.mismatchSec=0;
+    const limit=this.mismatchLimit||25;
+    this.mismatchInterval=setInterval(()=>{
+      if(!this.active||this.roundLocked)return;
+      if(!Env.isMatched){
+        this.mismatchSec=Math.min(limit,this.mismatchSec+.1);
+        const remaining=limit-this.mismatchSec;
+        const pct=(this.mismatchSec/limit)*100;
+        document.getElementById('mismatchFill').style.width=pct+'%';
+        // Countdown display: show seconds remaining clearly
+        document.getElementById('mismatchTimer').textContent=`⏱ ${remaining.toFixed(1)}s`;
+        document.getElementById('warnFlash').classList.toggle('pulse',remaining<=limit*0.35);
+        if(this.mismatchSec>=limit){this.loseLife('Wrong conditions — life lost!');}
+      } else {
+        this.mismatchSec=Math.max(0,this.mismatchSec-.25);
+        const remaining=limit-this.mismatchSec;
+        document.getElementById('mismatchFill').style.width=(this.mismatchSec/limit*100)+'%';
+        document.getElementById('mismatchTimer').textContent=`⏱ ${remaining.toFixed(1)}s`;
+        document.getElementById('warnFlash').classList.remove('pulse');
+      }
+    },100);
+  },
+
+  startHardTimer(){
+    clearInterval(this.hardInterval);
+    const totalTime=ROUNDS[this.round-1].timer;
+    this.hardInterval=setInterval(()=>{
+      if(!this.active||this.roundLocked){clearInterval(this.hardInterval);return;}
+      this.hardTimeLeft=Math.max(0,this.hardTimeLeft-.1);
+      const ratio=this.hardTimeLeft/totalTime;
+      const bar=document.getElementById('timeBar');
+      bar.style.width=(ratio*100)+'%';
+      bar.style.background=ratio>.55?'var(--accent)':ratio>.25?'#f59e0b':'#ef4444';
+      // Only shake when critically low (last 6s)
+      if(this.hardTimeLeft<=6&&this.hardTimeLeft>5.9)UI.camShake(false);
+      if(this.hardTimeLeft<=0){this.loseLife('Time expired!');}
+    },100);
+  },
+
+  onConditionChange(){
+    Env.classify();Env.computeMatch();
+    const efIdx=Math.max(0,Math.min(5,Env.detectedEF));
+    const efDef=EF[efIdx];
+    const pct=Env.matchPercent;
+
+    // Detected EF badge
+    const det=document.getElementById('detectedEF');
+    det.textContent=efDef.label;
+    det.style.color=efDef.color;det.style.borderColor=efDef.color+'66';
+    det.style.background=efDef.color+'18';
+
+    // Target badge
+    const tgt=EF[Env.targetEF];
+    const tb=document.getElementById('targetEFBadge');
+    tb.textContent=`TARGET: ${tgt.label}`;
+    tb.style.color=tgt.color;tb.style.borderColor=tgt.color;
+    tb.style.background=tgt.color+'22';tb.style.boxShadow=`0 0 8px ${tgt.color}66`;
+
+    // Match bar
+    const bar=document.getElementById('matchBar');
+    bar.style.width=pct+'%';
+    bar.className='match-bar'+(pct>70?' great':pct>40?' good':'');
+
+    // Slider highlights
+    ['wind','temp','hum','pres'].forEach(k=>{
+      document.getElementById(`blk-${k}`)?.classList.toggle('matched-slider',Env.isMatched);
+    });
+
+    // Slider values
+    document.getElementById('windVal').textContent=`${Env.wind} mph`;
+    document.getElementById('tempVal').textContent=`${Env.temp}°F`;
+    document.getElementById('humVal').textContent=`${Env.hum}%`;
+    document.getElementById('presVal').textContent=`${Env.pres} hPa`;
+
+    // Animate score on change
+    if(Env.isMatched){
+      const sd=document.getElementById('scoreDisplay');
+      sd.style.animation='none';void sd.offsetWidth;sd.style.animation='scorePopup .5s cubic-bezier(.34,1.56,.64,1)';
+    }
+
+    Audio.updateWind(Env.wind);
+  },
+
+  lockIn(){
+    if(!this.active||this.roundLocked)return;
+    Audio.resume();
+    if(!Env.isMatched){
+      // Shake feedback
+      const det=document.getElementById('detectedEF');
+      det.style.animation='none';void det.offsetWidth;det.style.animation='shake .4s ease-in-out';
+      UI.camShake(false);
+      Audio.playChime(false);
+      UI.toast('❌ Not matched yet — adjust conditions!',1200,'#ef4444');
+      return;
+    }
+    this.roundLocked=true;
+    clearInterval(this.mismatchInterval);
+    clearInterval(this.hardInterval);
+    document.getElementById('warnFlash').classList.remove('pulse');
+
+    // Scoring
+    const base=100;
+    const speedBonus=this.hardMode?Math.max(0,Math.floor(this.hardTimeLeft*3)):0;
+    const accBonus=Math.max(0,Math.round((Env.matchPercent-60)*1.5));
+    const streakBonus=this.streak>0?this.streak*15:0;
+    const total=base+speedBonus+accBonus+streakBonus;
+    this.score+=total;
+    this.streak++;
+    this.roundResults.push('win');
+    UI.updatePip(this.round-1,'done');
+
+    // Visual feedback
+    UI.successPop();
+    Audio.playChime(true);
+    const msg=this.streak>=3?`🔥 STREAK x${this.streak}! +${total}`:
+              this.streak===2?`✅ COMBO! +${total}`:
+              speedBonus>40?`⚡ FAST! +${total}`:
+              `✅ MATCHED! +${total}`;
+    UI.toast(msg,1800,'#22c55e');
+    if(this.streak>=3)UI.showCombo(this.streak);
+
+    this.updateHUD();
+    setTimeout(()=>this.nextRound(),1400);
+  },
+
+  loseLife(reason){
+    if(!this.active)return;
+    this.roundLocked=true;
+    clearInterval(this.mismatchInterval);clearInterval(this.hardInterval);
+    document.getElementById('warnFlash').classList.remove('pulse');
+    document.getElementById('mismatchFill').style.width='0%';
+    this.lives--;this.streak=0;
+    this.roundResults.push('fail');
+    UI.updatePip(this.round-1,'fail');
+    UI.lifeHit();
+    Audio.playChime(false);
+    const el=document.getElementById('livesDisplay');
+    el.style.animation='none';void el.offsetWidth;el.style.animation='heartShake .5s ease';
+    UI.toast(`💔 ${reason}`,1800,'#ef4444');
+    this.updateHUD();
+    if(this.lives<=0){setTimeout(()=>this.gameOver(),1200);return;}
+    setTimeout(()=>this.nextRound(),1400);
+  },
+
+  nextRound(){
+    if(this.round>=this.totalRounds){setTimeout(()=>this.showVictory(),300);return;}
+    this.round++;
+    this.mismatchSec=0;
+    this.loadRound();
+  },
+
+  gameOver(){
+    this.active=false;
+    const stars=this.getStars();
+    document.getElementById('goScore').textContent=`${this.score} pts`;
+    const goStarsEl=document.getElementById('goStars');
+    goStarsEl.textContent=['☆☆☆','⭐☆☆','⭐⭐☆','⭐⭐⭐'][stars];
+    goStarsEl.style.color=stars===0?'rgba(255,255,255,0.25)':'';
+    document.getElementById('goSubtitle').textContent=
+      stars===0?'No stars — keep practising!':
+      this.score<200?'The tornado won this time...':'Not bad — try for more stars!';
+    UI.showOverlay('gameOverOverlay');
+    this.saveHS();
+  },
+
+  showVictory(){
+    this.active=false;
+    const stars=this.getStars();
+    document.getElementById('vicScore').textContent=`${this.score} pts`;
+    document.getElementById('vicStars').textContent=['☆☆☆','⭐☆☆','⭐⭐☆','⭐⭐⭐'][stars];
+    // Reset any dim styling from a previous game over
+    document.getElementById('goStars').style.color='';
+    document.getElementById('vicStars').style.color=stars===0?'rgba(255,255,255,0.25)':'';
+    document.getElementById('vicSubtitle').textContent=
+      stars===3?'Perfect meteorologist! 🌩️':
+      stars===2?'Great storm control!':
+      stars===1?'You survived — can you do better?':
+      'No stars — keep practising!';
+    UI.showOverlay('victoryOverlay');
+    this.saveHS();
+  },
+
+  getStars(){
+    if(this.score>=900)return 3;
+    if(this.score>=500)return 2;
+    if(this.score>=200)return 1;
+    return 0;
+  },
+
+  saveHS(){
+    const prev=parseInt(localStorage.getItem('tornadoHS'))||0;
+    if(this.score>prev)localStorage.setItem('tornadoHS',this.score);
+  },
+
+  updateHUD(){
+    document.getElementById('scoreDisplay').textContent=this.score;
+    const stars=this.getStars();
+    document.getElementById('starsDisplay').textContent=
+      ['☆☆☆','⭐☆☆','⭐⭐☆','⭐⭐⭐'][stars];
+    const h=['❤️','❤️❤️','❤️❤️❤️'][Math.max(0,Math.min(2,this.lives-1))];
+    document.getElementById('livesDisplay').textContent=this.lives<=0?'💀':
+      this.lives===1?'❤️':this.lives===2?'❤️❤️':'❤️❤️❤️';
+  },
+
+  adj(key,delta){
+    if(!this.active||this.roundLocked)return;
+    const cfg={wind:{min:0,max:220,id:'windSlider'},temp:{min:40,max:110,id:'tempSlider'},hum:{min:0,max:100,id:'humSlider'},pres:{min:940,max:1030,id:'presSlider'}};
+    const c=cfg[key];if(!c)return;
+    Env[key]=Math.max(c.min,Math.min(c.max,Env[key]+delta));
+    document.getElementById(c.id).value=Env[key];
+    this.onConditionChange();
+  }
+};
+
+// ══════════════════════════════════════
+//  INPUT
+// ══════════════════════════════════════
+document.addEventListener('keydown',e=>{
+  const k=e.key;
+  if(k==='ArrowUp'){e.preventDefault();Game.adj('wind',6);}
+  else if(k==='ArrowDown'){e.preventDefault();Game.adj('wind',-6);}
+  else if(k==='ArrowRight'){e.preventDefault();Game.adj('temp',2);}
+  else if(k==='ArrowLeft'){e.preventDefault();Game.adj('temp',-2);}
+  else if(k==='+'||k==='='||k==='NumpadAdd'){Game.adj('hum',3);}
+  else if(k==='-'||k==='NumpadSubtract'){Game.adj('hum',-3);}
+  else if(k==='p'||k==='P'){Game.adj('pres',-4);}
+  else if(k==='q'||k==='Q'){Game.adj('pres',4);}
+  else if(k==='Enter'){Game.lockIn();}
+  else if(k==='m'||k==='M'){Audio.toggle();}
+});
+
+['wind','temp','hum','pres'].forEach(id=>{
+  const el=document.getElementById(id+'Slider');
+  if(!el)return;
+  el.addEventListener('input',()=>{
+    Env[id]=+el.value;
+    Game.onConditionChange();
+  });
+  el.addEventListener('touchstart',()=>Audio.resume(),{passive:true});
+});
+
+// ══════════════════════════════════════
+//  INIT
+// ══════════════════════════════════════
+window.addEventListener('load',()=>{
+  Renderer.init();
+  UI.showStart();
+  document.body.addEventListener('click',()=>Audio.resume(),{once:true});
+  // Pre-init audio on first interaction
+  document.body.addEventListener('touchstart',()=>{if(!Audio.ctx)Audio.init();Audio.resume();},{once:true,passive:true});
+  document.body.addEventListener('click',()=>{if(!Audio.ctx)Audio.init();},{once:true});
+});
+</script>
+</body>
+</html>
